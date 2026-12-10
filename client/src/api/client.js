@@ -33,8 +33,10 @@ async function attempt(path, { method, body, formData }) {
 
   let data = {};
   let parsedOk = false;
+  let rawText = '';
   try {
-    data = await res.json();
+    rawText = await res.text();
+    data = JSON.parse(rawText);
     parsedOk = true;
   } catch {
     /* empty or non-JSON body */
@@ -46,7 +48,10 @@ async function attempt(path, { method, body, formData }) {
     throw new Error(data.error || 'אירעה שגיאה — נסו שוב');
   }
   // A 2xx that isn't JSON (e.g. an HTML page from a misrouted /api call) is a failure.
-  if (!parsedOk) throw new Error('התקבלה תשובה לא תקינה מהשרת — בדקו את כתובת ה-API (VITE_API_URL)');
+  if (!parsedOk) {
+    const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 80) || '(ריקה)';
+    throw new Error(`תשובה לא תקינה מהשרת (HTTP ${res.status}, ${method} ${path}): ${snippet}`);
+  }
   return data;
 }
 
