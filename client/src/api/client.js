@@ -14,6 +14,30 @@ export function warmUpServer() {
   fetch(`${BASE}/health`).catch(() => {});
 }
 
+// Render's free tier sleeps and answers a sleeping service with an HTML
+// "loading" page (HTTP 200). Before any mutation/upload (never auto-retried),
+// make sure the API really answers JSON, polling /health while it wakes.
+let lastAlive = 0;
+const AWAKE_TTL_MS = 4 * 60 * 1000;
+const WAKE_DELAYS = [1500, 2500, 4000, 6000, 8000, 10000, 12000, 15000];
+
+async function pingHealth() {
+  try {
+    const res = await fetch(`${BASE}/health`, { cache: 'no-store' });
+    const json = await res.json();
+    if (json && json.ok) return;
+  } catch {
+    /* fall through */
+  }
+  throw new RetryableError('השרת מתעורר');
+}
+
+async function ensureAwake() {
+  if (Date.now() - lastAlive < AWAKE_TTL_MS) return;
+  await withRetry(pingHealth, { delays: WAKE_DELAYS });
+  lastAlive = Date.now();
+}
+
 async function attempt(path, { method, body, formData }) {
   const headers = {};
   const token = useAuthStore.getState().token;
@@ -50,8 +74,10 @@ async function attempt(path, { method, body, formData }) {
   // A 2xx that isn't JSON (e.g. an HTML page from a misrouted /api call) is a failure.
   if (!parsedOk) {
     const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 80) || '(ריקה)';
-    throw new Error(`תשובה לא תקינה מהשרת (HTTP ${res.status}, ${method} ${path}): ${snippet}`);
+    // Almost always the sleeping-server HTML page: retryable for GETs.
+    throw new RetryableError(`תשובה לא תקינה מהשרת (HTTP ${res.status}, ${method} ${path}): ${snippet}`);
   }
+  lastAlive = Date.now();
   return data;
 }
 
@@ -66,6 +92,14 @@ async function request(path, { method = 'GET', body, formData } = {}) {
 
   try {
     // Only idempotent GETs are auto-retried — never mutations or uploads.
+    // Those instead wait for the server to be awake BEFORE being sent once.
+    if (method !== 'GET') {
+      try {
+        await ensureAwake();
+      } catch {
+        /* still asleep after ~60s: send anyway, the error surfaces below */
+      }
+    }
     return await withRetry(() => attempt(path, { method, body, formData }), {
       delays: method === 'GET' ? undefined : [],
     });
