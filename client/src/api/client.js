@@ -73,8 +73,9 @@ async function attempt(path, { method, body, formData }) {
   }
   // A 2xx that isn't JSON (e.g. an HTML page from a misrouted /api call) is a failure.
   if (!parsedOk) {
-    const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 80) || '(ריקה)';
+    const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 400) || '(ריקה)';
     // Almost always the sleeping-server HTML page: retryable for GETs.
+    console.error('Invalid API response body:', rawText);
     throw new RetryableError(`תשובה לא תקינה מהשרת (HTTP ${res.status}, ${method} ${path}): ${snippet}`);
   }
   lastAlive = Date.now();
