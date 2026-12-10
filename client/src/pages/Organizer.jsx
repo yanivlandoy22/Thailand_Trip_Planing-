@@ -606,8 +606,13 @@ export default function Organizer() {
           ) : (
             <ParseSection
               onParsed={(parsed) => {
+                if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.fields)) {
+                  console.error('Unexpected parse response:', parsed);
+                  toast('הניתוח החזיר תשובה לא תקינה — נסו שוב או הזינו JSON ידנית', 'error');
+                  return;
+                }
                 setEditingId(null);
-                setDraft(parsed);
+                setDraft({ ...parsed, title: String(parsed.title ?? ''), type: parsed.type || 'other', status: parsed.status || 'unknown' });
               }}
             />
           )}

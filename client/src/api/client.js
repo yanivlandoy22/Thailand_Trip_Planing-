@@ -32,10 +32,12 @@ async function attempt(path, { method, body, formData }) {
   }
 
   let data = {};
+  let parsedOk = false;
   try {
     data = await res.json();
+    parsedOk = true;
   } catch {
-    /* empty body */
+    /* empty or non-JSON body */
   }
 
   if (!res.ok) {
@@ -43,6 +45,8 @@ async function attempt(path, { method, body, formData }) {
     if (res.status === 401) useAuthStore.getState().handleUnauthorized();
     throw new Error(data.error || 'אירעה שגיאה — נסו שוב');
   }
+  // A 2xx that isn't JSON (e.g. an HTML page from a misrouted /api call) is a failure.
+  if (!parsedOk) throw new Error('התקבלה תשובה לא תקינה מהשרת — בדקו את כתובת ה-API (VITE_API_URL)');
   return data;
 }
 
