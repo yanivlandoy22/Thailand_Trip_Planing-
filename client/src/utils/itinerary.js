@@ -60,13 +60,15 @@ export function findNextEntryId(groups, now) {
   return null;
 }
 
-// Browser "now" converted to the same wall-as-UTC representation.
+// "Now" in Thailand wall time (Asia/Bangkok), expressed as-if-UTC, so the
+// "next up" highlight is right no matter which timezone the viewer's device is in.
 export function nowAsWall() {
-  const now = new Date();
-  return new Date(Date.UTC(
-    now.getFullYear(), now.getMonth(), now.getDate(),
-    now.getHours(), now.getMinutes()
-  ));
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Bangkok', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date());
+  const get = (type) => Number(parts.find((x) => x.type === type).value);
+  return new Date(Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')));
 }
 
 // True when today falls within the trip's date span (for auto-scroll).
