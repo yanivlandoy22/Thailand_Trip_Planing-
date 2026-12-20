@@ -17,6 +17,11 @@ export function formatTime(date) {
   return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
 }
 
+// Bookings that only had a date (no time) are stored as 00:00 — treat as "no time".
+export function hasTime(date) {
+  return !!date && (date.getUTCHours() !== 0 || date.getUTCMinutes() !== 0);
+}
+
 export function formatDayHeader(date) {
   return `יום ${DAY_NAMES[date.getUTCDay()]} · ${date.getUTCDate()}.${date.getUTCMonth() + 1}.${date.getUTCFullYear()}`;
 }
