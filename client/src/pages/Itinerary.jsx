@@ -4,7 +4,7 @@ import { ErrorState, EmptyState, PageTitle, StatusBadge } from '../components/Sh
 import Skeleton from '../components/Skeleton';
 import { bookingCardFor } from '../components/BookingCards';
 import { buildItinerary, findNextEntryId, nowAsWall, isDuringTrip } from '../utils/itinerary';
-import { formatTime, formatDayHeader } from '../utils/wallTime';
+import { formatTime, formatDayHeader, hasTime } from '../utils/wallTime';
 import { findField } from '../utils/bookingDates';
 
 const TYPE_ICON = { flight: '✈️', hotel: '🏨', activity: '🎡', transfer: '🚐', other: '📄' };
@@ -15,6 +15,10 @@ function entrySummary(entry) {
   if (entry.hotelEvent === 'checkin') return "צ'ק-אין";
   if (entry.hotelEvent === 'checkout') return "צ'ק-אאוט";
   if (b.type === 'flight') {
+    if (entry.flightLeg === 'return') {
+      const back = findField(b, 'חזור: מסלול');
+      return ['טיסת חזור', back?.value].filter(Boolean).join(' · ');
+    }
     const route = findField(b, 'מסלול');
     const seats = findField(b, 'נוסעים ומושבים', 'מושבים');
     return [route?.value, seats && 'כולל מושבים'].filter(Boolean).join(' · ');
@@ -35,7 +39,7 @@ function TimelineRow({ entry, isNext, expanded, onToggle }) {
     <div className="flex gap-3" id={`entry-${entry.id}`}>
       {/* time + icon + connecting line */}
       <div className="flex flex-col items-center w-14 shrink-0">
-        <div className="text-xs font-bold text-slate-500 tabular-nums">{formatTime(entry.at)}</div>
+        <div className="text-xs font-bold text-slate-500 tabular-nums">{hasTime(entry.at) ? formatTime(entry.at) : '—'}</div>
         <div
           className={`mt-1 w-9 h-9 rounded-full flex items-center justify-center text-base shadow-sm ${
             isNext ? 'bg-ocean text-white ring-4 ring-ocean/20' : 'bg-white'
@@ -125,44 +129,4 @@ export default function Itinerary() {
           </div>
           <div className="pt-2">
             {group.entries.map((entry) => (
-              <TimelineRow
-                key={entry.id}
-                entry={entry}
-                isNext={entry.id === nextId}
-                expanded={expandedId === entry.id}
-                onToggle={() => toggle(entry.id)}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
-
-      {undated.length > 0 && (
-        <section className="mt-6">
-          <h2 className="font-bold text-slate-500 mb-3">📌 ללא תאריך</h2>
-          <div className="space-y-2">
-            {undated.map((b) => (
-              <div key={b.id}>
-                <button
-                  onClick={() => toggle(b.id)}
-                  className="w-full text-right card p-3.5 hover:shadow-md transition-shadow"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-sm truncate">
-                      {TYPE_ICON[b.type] || '📄'} {b.title}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <StatusBadge status={b.status} />
-                      <span className={`text-slate-400 transition-transform ${expandedId === b.id ? 'rotate-180' : ''}`}>▾</span>
-                    </div>
-                  </div>
-                </button>
-                {expandedId === b.id && <div className="mt-2">{bookingCardFor(b)}</div>}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
+              <Timel
