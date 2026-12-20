@@ -1,6 +1,19 @@
 // Builds the chronological day-grouped itinerary from bookings.
 // Pure module — unit-tested from the server test suite.
-import { parseWall, dayKey } from './wallTime.js';
+import { parseWall, dayKey, hasTime } from './wallTime.js';
+
+// Round-trip flights store the return departure only in a field ("חזור: המראה"),
+// e.g. "30.12.2026 23:55" — local wall time at the departure airport.
+export function returnFlightDeparture(booking) {
+  for (const f of booking.fields || []) {
+    if (!f.label || !f.label.includes('חזור') || !f.label.includes('המראה')) continue;
+    const m = String(f.value || '').match(/(\d{1,2})[./](\d{1,2})[./](\d{4})\D+(\d{1,2}):(\d{2})/);
+    if (!m) continue;
+    const date = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]));
+    if (!Number.isNaN(date.getTime())) return date;
+  }
+  return null;
+}
 
 // Entries: every dated booking once, except hotels which contribute BOTH a
 // check-in entry (start_at) and a check-out entry (end_at) — render-time only.
@@ -15,6 +28,10 @@ export function buildEntries(bookings) {
       if (end) entries.push({ id: `${booking.id}-out`, booking, at: end, hotelEvent: 'checkout' });
     } else {
       entries.push({ id: booking.id, booking, at: start, hotelEvent: null });
+      if (booking.type === 'flight') {
+        const back = returnFlightDeparture(booking);
+        if (back && back > start) entries.push({ id: `${booking.id}-return`, booking, at: back, hotelEvent: null, flightLeg: 'return' });
+      }
     }
   }
   entries.sort((a, b) => a.at - b.at);
@@ -51,10 +68,15 @@ function startOfUTCDay(date) {
 
 // The current/next entry ("הבא בתור"): first entry ending/starting at or after now.
 // `now` must be wall time expressed as-if-UTC (see nowAsWall).
+// Entries without a real time (date-only, stored as 00:00) are skipped on the
+// first pass so they don't steal the highlight; they're only a fallback.
 export function findNextEntryId(groups, now) {
-  for (const group of groups) {
-    for (const entry of group.entries) {
-      if (entry.at >= now) return entry.id;
+  for (const timedOnly of [true, false]) {
+    for (const group of groups) {
+      for (const entry of group.entries) {
+        if (timedOnly && !hasTime(entry.at)) continue;
+        if (entry.at >= now) return entry.id;
+      }
     }
   }
   return null;
