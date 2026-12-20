@@ -18,6 +18,20 @@ function fmtTime(d) {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
+function hasTime(d) {
+  return d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0;
+}
+
+// Round-trip flights keep the return departure in a field ("חזור: המראה").
+function returnDeparture(b) {
+  for (const f of b.fields || []) {
+    if (!f.label || !f.label.includes('חזור') || !f.label.includes('המראה')) continue;
+    const m = String(f.value || '').match(/(\d{1,2})[./](\d{1,2})[./](\d{4})\D+(\d{1,2}):(\d{2})/);
+    if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]));
+  }
+  return null;
+}
+
 function fmtDate(d) {
   return `יום ${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}.${d.getUTCFullYear()}`;
 }
@@ -43,6 +57,10 @@ function buildItineraryText(bookings) {
       if (end) entries.push({ at: end, text: `🏨 צ'ק-אאוט: ${b.title}` });
     } else {
       entries.push({ at: start, text: `${ENTRY_LABEL[b.type] || '📄'}: ${b.title}` });
+      if (b.type === 'flight') {
+        const back = returnDeparture(b);
+        if (back && back > start) entries.push({ at: back, text: `✈️ טיסת חזור: ${b.title}` });
+      }
     }
   }
   entries.sort((a, b) => a.at - b.at);
@@ -58,7 +76,7 @@ function buildItineraryText(bookings) {
       dayIndex += 1;
       lines.push(`\n### יום ${dayIndex} — ${fmtDate(entry.at)}`);
     }
-    lines.push(`${fmtTime(entry.at)} — ${entry.text}`);
+    lines.push(`${hasTime(entry.at) ? fmtTime(entry.at) : 'ללא שעה'} — ${entry.text}`);
   }
   const undated = bookings.filter((b) => !b.start_at);
   if (undated.length) {
